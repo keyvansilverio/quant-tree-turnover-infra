@@ -1,0 +1,25 @@
+# Terraform state & plans
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Secrets & local tfvars
+*.tfvars
+!terraform.tfvars.example
+.env
+.env.*
+*.pem
+*.key
+
+# Backups & OS artifacts
+*.db*
+*.enc
+.DS_Store

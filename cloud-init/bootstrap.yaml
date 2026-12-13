@@ -1,0 +1,78 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+
+packages:
+  - apt-transport-https
+  - ca-certificates
+  - curl
+  - gnupg
+  - jq
+  - openssl
+  - sqlite3
+  - unattended-upgrades
+  - apt-listchanges
+  - iptables-persistent
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-hardening.conf
+    permissions: "0644"
+    owner: root:root
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      ChallengeResponseAuthentication no
+      PubkeyAuthentication yes
+      X11Forwarding no
+      MaxAuthTries 3
+      AllowTcpForwarding no
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    owner: root:root
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+
+runcmd:
+  # 1. Restart SSH with hardened config
+  - systemctl restart ssh || systemctl restart sshd
+
+  # 2. Configure 2 GB swapfile (critical headroom on E2.1.Micro and burst safety on A1.Flex)
+  - |
+    if [ ! -f /swapfile ]; then
+      fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+      chmod 0600 /swapfile
+      mkswap /swapfile
+      swapon /swapfile
+      grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    fi
+
+  # 3. Insert iptables rules at INPUT 5 before OCI Ubuntu's default REJECT rule
+  - |
+    iptables -C INPUT -p tcp --dport 80 -j ACCEPT 2>/dev/null || iptables -I INPUT 5 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+    iptables -C INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || iptables -I INPUT 5 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+    iptables -C INPUT -s 10.20.0.0/16 -p tcp --dport 8000 -j ACCEPT 2>/dev/null || iptables -I INPUT 5 -s 10.20.0.0/16 -m state --state NEW -p tcp --dport 8000 -j ACCEPT
+    netfilter-persistent save
+
+  # 4. Install Docker Engine + Compose v2 (supports arm64 and amd64)
+  - |
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    chmod a+r /etc/apt/keyrings/docker.gpg
+    ARCH="$(dpkg --print-architecture)"
+    CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+    echo "deb [arch=${ARCH} signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu ${CODENAME} stable" > /etc/apt/sources.list.d/docker.list
+    apt-get update
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+    systemctl enable --now docker
+    usermod -aG docker ubuntu
+
+  # 5. Prepare application and encrypted backup directories
+  - mkdir -p /opt/quant-tree-turnover/backups
+  - chown -R ubuntu:ubuntu /opt/quant-tree-turnover
+  - chmod 0750 /opt/quant-tree-turnover /opt/quant-tree-turnover/backups

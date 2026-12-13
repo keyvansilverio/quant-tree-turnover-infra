@@ -1,0 +1,28 @@
+# Copy to terraform.tfvars and populate your OCI values (never commit terraform.tfvars!).
+
+tenancy_ocid       = "ocid1.tenancy.oc1..replace_with_your_tenancy_ocid"
+compartment_ocid   = ""
+create_compartment = false
+
+region             = "us-ashburn-1"
+oci_auth           = "SecurityToken"
+oci_config_profile = "compara-food"
+
+project_name = "qtt"
+environment  = "prod"
+
+# Always Free Compute: VM.Standard.A1.Flex (up to 4 OCPUs / 24 GB) or VM.Standard.E2.1.Micro
+compute_shape       = "VM.Standard.A1.Flex"
+a1_ocpus            = 2
+a1_memory_gb        = 12
+boot_volume_size_gb = 50
+data_volume_size_gb = 0
+
+# Replace with your own static /32 IP (e.g. curl -s https://checkip.amazonaws.com)/32
+ssh_allowed_cidr = "203.0.113.0/32"
+ssh_public_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceWithYourPublicKey user@host"
+
+enable_load_balancer  = false
+lb_max_bandwidth_mbps = 10
+enable_autonomous_db  = false
+backup_retention_days = 30
