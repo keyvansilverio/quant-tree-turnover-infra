@@ -2,6 +2,7 @@ locals {
   target_compartment_id = var.create_compartment ? oci_identity_compartment.qtt[0].id : (
     var.compartment_ocid != "" ? var.compartment_ocid : var.tenancy_ocid
   )
+  policy_scope = local.target_compartment_id == var.tenancy_ocid ? "tenancy" : "compartment id ${local.target_compartment_id}"
 
   common_tags = {
     Project     = var.project_name
@@ -42,7 +43,7 @@ resource "oci_identity_policy" "qtt_backup_policy" {
   name           = "${var.project_name}-${var.environment}-backup-policy"
 
   statements = [
-    "Allow dynamic-group ${oci_identity_dynamic_group.qtt_instance.name} to manage objects in compartment id ${local.target_compartment_id} where all {target.bucket.name='${oci_objectstorage_bucket.backups.name}', any {request.permission='OBJECT_CREATE', request.permission='OBJECT_INSPECT', request.permission='OBJECT_READ', request.permission='OBJECT_OVERWRITE'}}",
+    "Allow dynamic-group ${oci_identity_dynamic_group.qtt_instance.name} to manage objects in ${local.policy_scope} where all {target.bucket.name='${oci_objectstorage_bucket.backups.name}', any {request.permission='OBJECT_CREATE', request.permission='OBJECT_INSPECT', request.permission='OBJECT_READ', request.permission='OBJECT_OVERWRITE'}}",
   ]
 
   freeform_tags = local.common_tags

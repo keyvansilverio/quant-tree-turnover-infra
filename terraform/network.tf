@@ -1,4 +1,6 @@
 data "oci_core_services" "all_oci_services" {
+  count = var.enable_service_gateway ? 1 : 0
+
   filter {
     name   = "name"
     values = [".*All .* Services In Oracle Services Network"]
@@ -22,15 +24,16 @@ resource "oci_core_internet_gateway" "igw" {
   freeform_tags  = local.common_tags
 }
 
-# Service Gateway is Always Free and enables private Object Storage backup traffic.
+# Service Gateway is optional (Free Tier tenancies have quota 0; public subnet reaches Object Storage via IGW HTTPS).
 # NOTE: NAT Gateway (oci_core_nat_gateway) is strictly omitted because it is NOT Always Free.
 resource "oci_core_service_gateway" "sgw" {
+  count          = var.enable_service_gateway ? 1 : 0
   compartment_id = local.target_compartment_id
   vcn_id         = oci_core_vcn.qtt.id
   display_name   = "${var.project_name}-${var.environment}-sgw"
 
   services {
-    service_id = data.oci_core_services.all_oci_services.services[0].id
+    service_id = data.oci_core_services.all_oci_services[0].services[0].id
   }
 
   freeform_tags = local.common_tags
@@ -48,11 +51,14 @@ resource "oci_core_route_table" "public_rt" {
     description       = "Public internet egress via Always Free Internet Gateway"
   }
 
-  route_rules {
-    destination       = data.oci_core_services.all_oci_services.services[0].cidr_block
-    destination_type  = "SERVICE_CIDR_BLOCK"
-    network_entity_id = oci_core_service_gateway.sgw.id
-    description       = "Private OCI Object Storage access via Service Gateway"
+  dynamic "route_rules" {
+    for_each = var.enable_service_gateway ? [1] : []
+    content {
+      destination       = data.oci_core_services.all_oci_services[0].services[0].cidr_block
+      destination_type  = "SERVICE_CIDR_BLOCK"
+      network_entity_id = oci_core_service_gateway.sgw[0].id
+      description       = "Private OCI Object Storage access via Service Gateway"
+    }
   }
 
   freeform_tags = local.common_tags
@@ -63,11 +69,14 @@ resource "oci_core_route_table" "private_rt" {
   vcn_id         = oci_core_vcn.qtt.id
   display_name   = "${var.project_name}-${var.environment}-private-rt"
 
-  route_rules {
-    destination       = data.oci_core_services.all_oci_services.services[0].cidr_block
-    destination_type  = "SERVICE_CIDR_BLOCK"
-    network_entity_id = oci_core_service_gateway.sgw.id
-    description       = "Oracle Services Network access via Service Gateway (no paid NAT Gateway)"
+  dynamic "route_rules" {
+    for_each = var.enable_service_gateway ? [1] : []
+    content {
+      destination       = data.oci_core_services.all_oci_services[0].services[0].cidr_block
+      destination_type  = "SERVICE_CIDR_BLOCK"
+      network_entity_id = oci_core_service_gateway.sgw[0].id
+      description       = "Oracle Services Network access via Service Gateway (no paid NAT Gateway)"
+    }
   }
 
   freeform_tags = local.common_tags
@@ -167,16 +176,19 @@ resource "oci_core_security_list" "public_sl" {
     }
   }
 
-  egress_security_rules {
-    description      = "OCI Object Storage egress via Service Gateway"
-    protocol         = "6"
-    destination      = data.oci_core_services.all_oci_services.services[0].cidr_block
-    destination_type = "SERVICE_CIDR_BLOCK"
-    stateless        = false
+  dynamic "egress_security_rules" {
+    for_each = var.enable_service_gateway ? [1] : []
+    content {
+      description      = "OCI Object Storage egress via Service Gateway"
+      protocol         = "6"
+      destination      = data.oci_core_services.all_oci_services[0].services[0].cidr_block
+      destination_type = "SERVICE_CIDR_BLOCK"
+      stateless        = false
 
-    tcp_options {
-      min = 443
-      max = 443
+      tcp_options {
+        min = 443
+        max = 443
+      }
     }
   }
 
@@ -201,16 +213,19 @@ resource "oci_core_security_list" "private_sl" {
     }
   }
 
-  egress_security_rules {
-    description      = "Oracle Services Network egress via Service Gateway"
-    protocol         = "6"
-    destination      = data.oci_core_services.all_oci_services.services[0].cidr_block
-    destination_type = "SERVICE_CIDR_BLOCK"
-    stateless        = false
+  dynamic "egress_security_rules" {
+    for_each = var.enable_service_gateway ? [1] : []
+    content {
+      description      = "Oracle Services Network egress via Service Gateway"
+      protocol         = "6"
+      destination      = data.oci_core_services.all_oci_services[0].services[0].cidr_block
+      destination_type = "SERVICE_CIDR_BLOCK"
+      stateless        = false
 
-    tcp_options {
-      min = 443
-      max = 443
+      tcp_options {
+        min = 443
+        max = 443
+      }
     }
   }
 

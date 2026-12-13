@@ -5,12 +5,6 @@ data "oci_core_images" "ubuntu" {
   shape                    = var.compute_shape
   sort_by                  = "TIMECREATED"
   sort_order               = "DESC"
-
-  filter {
-    name   = "display_name"
-    values = [".*Minimal.*"]
-    regex  = true
-  }
 }
 
 data "oci_core_volume_backup_policies" "bronze" {
@@ -56,7 +50,12 @@ resource "oci_core_instance" "qtt" {
   }
 
   launch_options {
+    boot_volume_type                    = "PARAVIRTUALIZED"
+    firmware                            = "UEFI_64"
+    is_consistent_volume_naming_enabled = true
     is_pv_encryption_in_transit_enabled = true
+    network_type                        = "PARAVIRTUALIZED"
+    remote_data_volume_type             = "PARAVIRTUALIZED"
   }
 
   metadata = {

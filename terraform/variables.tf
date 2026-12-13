@@ -225,3 +225,9 @@ variable "backup_retention_days" {
     error_message = "backup_retention_days must be between 7 and 365 days."
   }
 }
+
+variable "enable_service_gateway" {
+  description = "Enable OCI Service Gateway (default false: Free Tier tenancies have a quota of 0 Service Gateways per VCN)."
+  type        = bool
+  default     = false
+}
